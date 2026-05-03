@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Memory Match</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght@0,9..144,300;1,9..144,300&display=swap');
+
+  :root {
+    --bg:        #0b1f22;
+    --surface:   #112b30;
+    --border:    #1e4a52;
+    --back-card: #0d2d33;
+    --accent:    #00d4c8;
+    --accent2:   #ff7c2a;
+    --match:     #00e5a0;
+    --text:      #e8faf8;
+    --muted:     #4a8a8f;
+    --radius:    14px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 16px 48px;
+  }
+
+  header {
+    width: 100%;
+    max-width: 560px;
+    margin-bottom: 28px;
+  }
+
+  .title {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 300;
+    font-size: clamp(28px, 5vw, 40px);
+    color: var(--text);
+    letter-spacing: -0.02em;
+    margin-bottom: 20px;
+  }
+
+  .title em { color: var(--accent); font-style: normal; }
+
+  .hud {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .stat b {
+    color: var(--text);
+    font-weight: 500;
+    margin-left: 6px;
+    font-size: 14px;
+  }
+
+  .stat.score-stat b { color: var(--accent); }
+
+  #new-btn {
+    margin-left: auto;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 16px;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: border-color .2s, color .2s;
+  }
+
+  #new-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+
+  #status {
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    min-height: 16px;
+    transition: color .3s;
+  }
+
+  #status.good  { color: var(--match); }
+  #status.bad   { color: #ff6b4a; }
+  #status.win   { color: var(--accent2); }
+
+  /* ── Grid ── */
+  #grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    width: 100%;
+    max-width: 560px;
+  }
+
+  /* ── Card ── */
+  .card {
+    aspect-ratio: 1;
+    perspective: 800px;
+    cursor: pointer;
+  }
+
+  .card-inner {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 0.38s cubic-bezier(.4,0,.2,1);
+  }
+
+  .card.flipped .card-inner,
+  .card.matched .card-inner {
+    transform: rotateY(180deg);
+  }
+
+  .card-face {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius);
+    backface-visibility: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 5px;
+    border: 1px solid var(--border);
+    transition: border-color .3s, background .3s;
+  }
+
+  .card-back {
+    background: var(--back-card);
+    border-color: #1e5a64;
+  }
+
+  .card-back .pip {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 8px rgba(0,212,200,0.35);
+  }
+
+  .card-back .pip::after {
+    content: '';
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .card-front {
+    background: var(--surface);
+    transform: rotateY(180deg);
+  }
+
+  .card.matched .card-front {
+    background: #0a3028;
+    border-color: var(--match);
+    box-shadow: 0 0 14px rgba(0,229,160,0.25);
+  }
+
+  .card-emoji { font-size: clamp(28px, 6vw, 40px); line-height: 1; }
+
+  .card-lbl {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .card.matched .card-lbl { color: var(--match); }
+
+  /* ── Tap ripple ── */
+  .card-back::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius);
+    background: var(--accent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .25s;
+  }
+
+  .card.tapped .card-back::after { opacity: 0.08; }
+
+  /* ── Mismatch shake ── */
+  @keyframes shake {
+    0%,100% { transform: rotateY(180deg) translateX(0); }
+    20%      { transform: rotateY(180deg) translateX(-5px); }
+    40%      { transform: rotateY(180deg) translateX(5px); }
+    60%      { transform: rotateY(180deg) translateX(-4px); }
+    80%      { transform: rotateY(180deg) translateX(4px); }
+  }
+
+  .card.shake .card-inner { animation: shake 0.35s ease; }
+
+  /* ── Match pulse ── */
+  @keyframes match-pulse {
+    0%   { box-shadow: 0 0 0 0 rgba(0,229,160,.6); }
+    70%  { box-shadow: 0 0 0 12px rgba(0,229,160,0); }
+    100% { box-shadow: 0 0 0 0 rgba(0,229,160,0); }
+  }
+
+  .card.matched { animation: match-pulse 0.55s ease forwards; }
+
+  /* ── Win banner ── */
+  #win-banner {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(11,31,34,.88);
+    backdrop-filter: blur(4px);
+    z-index: 100;
+    opacity: 0; pointer-events: none;
+    transition: opacity .4s;
+  }
+
+  #win-banner.show { opacity: 1; pointer-events: all; }
+
+  .win-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 40px 48px;
+    text-align: center;
+    max-width: 340px;
+    width: 90%;
+    transform: translateY(20px);
+    transition: transform .4s;
+  }
+
+  #win-banner.show .win-box { transform: translateY(0); }
+
+  .win-title {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 300;
+    font-size: 32px;
+    color: var(--accent2);
+    margin-bottom: 8px;
+  }
+
+  .win-sub {
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 24px;
+  }
+
+  .win-stats {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+    margin-bottom: 28px;
+  }
+
+  .win-stat {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 18px;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .win-stat b {
+    display: block;
+    font-size: 22px;
+    color: var(--text);
+    font-weight: 500;
+    margin-top: 2px;
+  }
+
+  .win-play-btn {
+    background: var(--accent2);
+    color: #0b1f22;
+    border: none;
+    border-radius: 10px;
+    padding: 12px 32px;
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: opacity .2s, transform .15s;
+    font-weight: 500;
+  }
+
+  .win-play-btn:hover { opacity: 0.88; transform: scale(1.02); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 class="title">Memory <em>Match</em></h1>
+  <div class="hud">
+    <div class="stat">Moves <b id="moves">0</b></div>
+    <div class="stat">Pairs <b id="pairs">0</b>/8</div>
+    <div class="stat score-stat">Score <b id="score">0</b></div>
+    <button id="new-btn">New Game</button>
+  </div>
+  <div id="status">Tap a card to begin</div>
+</header>
+
+<main id="grid"></main>
+
+<div id="win-banner">
+  <div class="win-box">
+    <div class="win-title">You won!</div>
+    <div class="win-sub">All pairs matched</div>
+    <div class="win-stats">
+      <div class="win-stat">Moves<b id="w-moves">0</b></div>
+      <div class="win-stat">Score<b id="w-score">0</b></div>
+    </div>
+    <button class="win-play-btn" id="win-play-btn">Play Again</button>
+  </div>
+</div>
+
+<script>
+const CARDS = [
+  { label: 'Apple',  emoji: '🍎' },
+  { label: 'Orange', emoji: '🍊' },
+  { label: 'Lemon',  emoji: '🍋' },
+  { label: 'Grapes', emoji: '🍇' },
+  { label: 'Berry',  emoji: '🍓' },
+  { label: 'Melon',  emoji: '🍉' },
+  { label: 'Kiwi',   emoji: '🥝' },
+  { label: 'Cherry', emoji: '🍒' },
+];
+
+/* ── Audio ── */
+let _ctx = null;
+function ac() { if (!_ctx) _ctx = new (window.AudioContext || window.webkitAudioContext)(); return _ctx; }
+
+function tone(freq, type, dur, vol = 0.15, startDelay = 0) {
+  try {
+    const c = ac(), o = c.createOscillator(), g = c.createGain();
+    o.connect(g); g.connect(c.destination);
+    o.type = type; o.frequency.value = freq;
+    const t = c.currentTime + startDelay;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.start(t); o.stop(t + dur + 0.02);
+  } catch (_) {}
+}
+
+const sfx = {
+  flip:  () => tone(520, 'sine', 0.07, 0.10),
+  match: () => { tone(660,'sine',0.12,0.15); tone(880,'sine',0.14,0.15,0.09); tone(1108,'sine',0.16,0.18,0.18); },
+  wrong: () => { tone(220,'square',0.09,0.09); tone(180,'square',0.11,0.09,0.08); },
+  win:   () => [523,659,784,1047].forEach((f,i) => tone(f,'sine',0.28,0.20,i*0.09)),
+};
+
+/* ── State ── */
+let flipped = [], locked = false, moves = 0, pairsFound = 0, score = 0;
+
+/* ── Helpers ── */
+const $ = id => document.getElementById(id);
+function shuffle(arr) { return [...arr].sort(() => Math.random() - 0.5); }
+
+function setStatus(msg, cls = '') {
+  const el = $('status');
+  el.textContent = msg;
+  el.className = cls;
+}
+
+function updateHUD() {
+  $('moves').textContent = moves;
+  $('pairs').textContent = pairsFound;
+  $('score').textContent = score;
+}
+
+/* ── Build ── */
+function newGame() {
+  flipped = []; locked = false; moves = 0; pairsFound = 0; score = 0;
+  updateHUD();
+  setStatus('Tap a card to begin');
+  $('win-banner').classList.remove('show');
+
+  const deck = shuffle([...CARDS, ...CARDS]);
+  const grid = $('grid');
+  grid.innerHTML = '';
+
+  deck.forEach(card => {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.dataset.label = card.label;
+    el.innerHTML = `
+      <div class="card-inner">
+        <div class="card-face card-back"><div class="pip"></div></div>
+        <div class="card-face card-front">
+          <div class="card-emoji">${card.emoji}</div>
+          <div class="card-lbl">${card.label}</div>
+        </div>
+      </div>`;
+    el.addEventListener('click', () => onTap(el));
+    grid.appendChild(el);
+  });
+}
+
+/* ── Game logic ── */
+function onTap(el) {
+  if (locked || el.classList.contains('flipped') || el.classList.contains('matched')) return;
+  sfx.flip();
+  el.classList.add('flipped', 'tapped');
+  setTimeout(() => el.classList.remove('tapped'), 250);
+  flipped.push(el);
+
+  if (flipped.length === 2) {
+    locked = true;
+    moves++;
+    updateHUD();
+    setTimeout(check, 650);
+  }
+}
+
+function check() {
+  const [a, b] = flipped;
+  if (a.dataset.label === b.dataset.label) {
+    a.classList.add('matched'); b.classList.add('matched');
+    a.classList.remove('flipped'); b.classList.remove('flipped');
+    pairsFound++;
+    score += Math.max(10, 100 - Math.max(0, (moves - pairsFound) * 5));
+    updateHUD();
+    sfx.match();
+    setStatus(pairsFound === 8 ? 'All pairs found!' : 'Match!', pairsFound === 8 ? 'win' : 'good');
+
+    if (pairsFound === 8) {
+      setTimeout(() => {
+        sfx.win();
+        $('w-moves').textContent = moves;
+        $('w-score').textContent = score;
+        $('win-banner').classList.add('show');
+      }, 600);
+    }
+  } else {
+    sfx.wrong();
+    setStatus('No match — try again', 'bad');
+    a.classList.add('shake'); b.classList.add('shake');
+    setTimeout(() => {
+      a.classList.remove('flipped', 'shake');
+      b.classList.remove('flipped', 'shake');
+    }, 380);
+  }
+
+  flipped = [];
+  setTimeout(() => { locked = false; }, 400);
+}
+
+$('new-btn').addEventListener('click', newGame);
+$('win-play-btn').addEventListener('click', newGame);
+
+newGame();
+</script>
+</body>
+</html>
